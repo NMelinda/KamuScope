@@ -1,0 +1,16 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+
+node_modules/
+dist/
+.vite/
+
+reports/private/
+screenshots/
+audit-results/
+*.har
+*.trace
+
+.DS_Store
