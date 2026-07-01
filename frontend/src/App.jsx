@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import "./index.css";
 
 function TreeNode({ node, level = 0, isLast = true }) {
+  const navigate = useNavigate();
   const riskColor = {
     low: "text-emerald-300 bg-emerald-950/40 border-emerald-800",
     medium: "text-amber-300 bg-amber-950/40 border-amber-800",
@@ -46,7 +48,13 @@ function TreeNode({ node, level = 0, isLast = true }) {
               </span>
             )}
 
-            <div className="flex-1 bg-slate-800 rounded-xl p-4 border border-slate-700 hover:border-cyan-500 transition">
+            <div
+              onClick={() => {
+                if (node.type === "page" || node.name?.startsWith("/")) return;
+                navigate("/report/" + node.name);
+              }}
+              className="flex-1 bg-slate-800 rounded-xl p-4 border border-slate-700 hover:border-cyan-500 transition cursor-pointer"
+            >
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="font-semibold">

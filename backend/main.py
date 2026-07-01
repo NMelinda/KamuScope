@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from crawler.domain_mapper import discover
+from crawler.auditor import run_lighthouse, audit_security
 from pydantic import BaseModel
 from datetime import datetime, timezone
 
@@ -25,13 +26,12 @@ class ScanRequest(BaseModel):
     institution_name: str
     root_url: str
 
+class AuditRequest(BaseModel):
+    url: str
+
 @app.get("/")
 def health_check():
-    return {
-        "status": "ok",
-        "project": "KamuScope",
-        "message": "KamuScope API çalışıyor."
-    }
+    return {"status": "ok", "project": "KamuScope", "message": "KamuScope API çalışıyor."}
 
 @app.post("/scan/discover")
 def scan_discover(request: ScanRequest):
@@ -44,109 +44,26 @@ def scan_discover(request: ScanRequest):
         "hierarchy": tree
     }
 
-@app.post("/scan/demo")
-def demo_scan(request: ScanRequest):
-        return {
-        "institution": request.institution_name,
-        "root_url": request.root_url,
-        "scan_type": "demo",
+@app.post("/audit")
+def audit_full(request: AuditRequest):
+    lighthouse = run_lighthouse(request.url)
+    security = audit_security(request.url)
+    scores = []
+    for key in ("performance", "accessibility", "seo", "best_practices"):
+        val = lighthouse.get(key)
+        if isinstance(val, (int, float)):
+            scores.append(val)
+    if isinstance(security.get("score"), (int, float)):
+        scores.append(security["score"])
+    overall = round(sum(scores) / len(scores)) if scores else None
+    return {
+        "url": request.url,
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "hierarchy": {
-            "name": "Büyükçekmece Belediyesi",
-            "type": "institution",
-            "children": [
-                {
-                    "name": "bcekmece.bel.tr",
-                    "type": "root_domain",
-                    "score": 68,
-                    "risk": "medium",
-                    "children": [
-                        {
-                            "name": "www.bcekmece.bel.tr",
-                            "type": "subdomain",
-                            "score": 72,
-                            "risk": "medium",
-                            "children": [
-                                {
-                                    "name": "/kurumsal",
-                                    "type": "section",
-                                    "score": 76,
-                                    "risk": "medium"
-                                },
-                                {
-                                    "name": "/hizmetler",
-                                    "type": "section",
-                                    "score": 69,
-                                    "risk": "medium"
-                                },
-                                {
-                                    "name": "/guncel",
-                                    "type": "section",
-                                    "score": 81,
-                                    "risk": "low"
-                                }
-                            ]
-                        },
-                        {
-                            "name": "ebelediye.bcekmece.bel.tr",
-                            "type": "subdomain",
-                            "score": 61,
-                            "risk": "high",
-                            "children": [
-                                {
-                                    "name": "/Borc/Index",
-                                    "type": "service_page",
-                                    "score": 58,
-                                    "risk": "high"
-                                },
-                                {
-                                    "name": "/Rayic/Index",
-                                    "type": "service_page",
-                                    "score": 64,
-                                    "risk": "medium"
-                                },
-                                {
-                                    "name": "/Sicil/Index",
-                                    "type": "service_page",
-                                    "score": 55,
-                                    "risk": "high"
-                                }
-                            ]
-                        },
-                        {
-                            "name": "kultursanat.bcekmece.bel.tr",
-                            "type": "subdomain",
-                            "score": 78,
-                            "risk": "medium",
-                            "children": [
-                                {
-                                    "name": "/etkinlikler",
-                                    "type": "section",
-                                    "score": 80,
-                                    "risk": "low"
-                                },
-                                {
-                                    "name": "/mekanlar",
-                                    "type": "section",
-                                    "score": 77,
-                                    "risk": "medium"
-                                },
-                                {
-                                    "name": "/bilet",
-                                    "type": "service_page",
-                                    "score": 70,
-                                    "risk": "medium"
-                                }
-                            ]
-                        }
-                    ]
-                }
-            ]
-        },
-        "executive_summary": {
-            "overall_score": 68,
-            "critical_issues": 3,
-            "high_issues": 8,
-            "accessibility_logo_readiness": "Kısmen hazır"
-        }
+        "overall_score": overall,
+        "lighthouse": lighthouse,
+        "security": security,
     }
+
+@app.post("/audit/security")
+def audit_security_only(request: AuditRequest):
+    return audit_security(request.url)
