@@ -17,12 +17,13 @@ function TreeNode({ node, level = 0, isLast = true }) {
     service_page: "Hizmet Sayfası"
   };
 
-  const icon = {
-    institution: "🏛️",
-    root_domain: "🌐",
-    subdomain: "🔗",
-    section: "📁",
-    service_page: "📄"
+    const icon = {
+    institution_root: "🏛️",
+    public_web: "🌐",
+    email_infra: "✉️",
+    test_environment: "🧪",
+    backend_service: "⚙️",
+    page: "📄"
   };
 
   return (
@@ -52,9 +53,15 @@ function TreeNode({ node, level = 0, isLast = true }) {
                     <span className="mr-2">{icon[node.type] || "•"}</span>
                     {node.name}
                   </p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    {typeLabel[node.type] || node.type}
+                                    <p className="text-xs text-slate-400 mt-1">
+                    {node.category_label || node.type}
+                    {node.page_count > 0 && ` · ${node.page_count} sayfa`}
                   </p>
+                  {node.risk_note && (
+                    <p className="text-xs text-red-400 mt-2">
+                      ⚠️ {node.risk_note}
+                    </p>
+                  )}
                 </div>
 
                 {node.score && (
@@ -141,24 +148,30 @@ function App() {
           <section className="mt-10 grid gap-6">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
               <h2 className="text-2xl font-bold">Genel Bakış</h2>
-              <div className="grid md:grid-cols-4 gap-4 mt-6">
+                            <div className="grid md:grid-cols-4 gap-4 mt-6">
                 <div className="bg-slate-800 rounded-xl p-4">
-                  <p className="text-slate-400">Kurum</p>
-                  <p className="font-semibold">{report.institution}</p>
-                </div>
-                <div className="bg-slate-800 rounded-xl p-4">
-                  <p className="text-slate-400">Tarama Tipi</p>
-                  <p className="font-semibold">{report.scan_type}</p>
-                </div>
-                <div className="bg-slate-800 rounded-xl p-4">
-                  <p className="text-slate-400">Bulunan Host</p>
-                  <p className="font-semibold">
+                  <p className="text-slate-400">Toplam Host</p>
+                  <p className="font-semibold text-2xl">
                     {report.hierarchy?.subdomain_count ?? 0}
                   </p>
                 </div>
+                <div className="bg-emerald-950/40 border border-emerald-800 rounded-xl p-4">
+                  <p className="text-slate-400">Vatandaş Web Hizmeti</p>
+                  <p className="font-semibold text-2xl text-emerald-300">
+                    {report.hierarchy?.summary?.public_web ?? 0}
+                  </p>
+                </div>
                 <div className="bg-slate-800 rounded-xl p-4">
-                  <p className="text-slate-400">Kök Domain</p>
-                  <p className="font-semibold">{report.hierarchy?.name}</p>
+                  <p className="text-slate-400">E-posta/Altyapı</p>
+                  <p className="font-semibold text-2xl">
+                    {report.hierarchy?.summary?.email_infra ?? 0}
+                  </p>
+                </div>
+                <div className="bg-red-950/40 border border-red-800 rounded-xl p-4">
+                  <p className="text-slate-400">Test Ortamı (Risk)</p>
+                  <p className="font-semibold text-2xl text-red-300">
+                    {report.hierarchy?.summary?.test_environment ?? 0}
+                  </p>
                 </div>
               </div>
             </div>

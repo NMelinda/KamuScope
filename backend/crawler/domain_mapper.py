@@ -120,20 +120,57 @@ def discover(root_url: str, max_pages: int = 40, timeout: int = 10) -> dict:
 
     return build_tree(root_domain, found)
 
+def classify_host(host: str, root_domain: str) -> dict:
+    """
+    Bir host'u kategorisine ayırır:
+    web sitesi mi, mail altyapısı mı, test ortamı mı, arka uç mu?
+    """
+    h = host.lower()
+
+    if h.startswith(("mail", "smtp", "imap", "pop", "ns1", "ns2", "ns3",
+                     "autodiscover", "mailgateway")):
+        return {"category": "email_infra", "label": "E-posta/DNS Altyapısı",
+                "is_web": False, "risk_note": None}
+
+    if "test" in h or "staging" in h or "dev." in h:
+        return {"category": "test_environment", "label": "Test Ortamı",
+                "is_web": True,
+                "risk_note": "Test ortamı internete açık olabilir — güvenlik riski."}
+
+    if h.startswith(("api", "webapi", "cas", "pos", "gecis", "fc",
+                     "hesapmerkezi", "portal")):
+        return {"category": "backend_service", "label": "Arka Uç/Servis",
+                "is_web": False, "risk_note": None}
+
+    return {"category": "public_web", "label": "Vatandaş Web Hizmeti",
+            "is_web": True, "risk_note": None}
+
 
 def build_tree(root_domain: str, found: dict) -> dict:
-    """Bulunan host/path verisini hiyerarşik ağaca çevirir."""
+    """Bulunan host/path verisini hiyerarşik ağaca ve özet sayımlara çevirir."""
     children = []
+    counts = {"public_web": 0, "email_infra": 0,
+              "test_environment": 0, "backend_service": 0}
+    risks = []
+
     for host in sorted(found.keys()):
+        info = classify_host(host, root_domain)
+        counts[info["category"]] += 1
+        if info["risk_note"]:
+            risks.append({"host": host, "note": info["risk_note"]})
+
         paths = sorted(p for p in found[host] if p not in ("/", ""))
         page_nodes = [
             {"name": p, "type": "page", "status": "discovered"}
             for p in paths[:15]
         ]
-        host_type = "subdomain" if host != root_domain and host != f"www.{root_domain}" else "main_site"
+
         children.append({
             "name": host,
-            "type": host_type,
+            "type": info["category"],
+            "category_label": info["label"],
+            "is_web": info["is_web"],
+            "risk_note": info["risk_note"],
             "page_count": len(found[host]),
             "children": page_nodes
         })
@@ -142,5 +179,12 @@ def build_tree(root_domain: str, found: dict) -> dict:
         "name": root_domain,
         "type": "institution_root",
         "subdomain_count": len(children),
+        "summary": {
+            "public_web": counts["public_web"],
+            "email_infra": counts["email_infra"],
+            "test_environment": counts["test_environment"],
+            "backend_service": counts["backend_service"],
+            "risks": risks
+        },
         "children": children
     }
