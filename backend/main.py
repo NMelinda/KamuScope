@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from crawler.domain_mapper import discover
-from crawler.auditor import run_lighthouse, audit_security
+from crawler.auditor import run_lighthouse, audit_security, audit_accessibility_tr
 from pydantic import BaseModel
 from datetime import datetime, timezone
 
@@ -44,24 +44,38 @@ def scan_discover(request: ScanRequest):
         "hierarchy": tree
     }
 
+# backend/main.py — /audit endpoint güncelleme (yalnızca bu fonksiyonu değiştir)
+from crawler.auditor import run_lighthouse, audit_security, audit_accessibility_tr
+
 @app.post("/audit")
 def audit_full(request: AuditRequest):
     lighthouse = run_lighthouse(request.url)
     security = audit_security(request.url)
+    accessibility_tr = audit_accessibility_tr(request.url)
+
     scores = []
-    for key in ("performance", "accessibility", "seo", "best_practices"):
-        val = lighthouse.get(key)
-        if isinstance(val, (int, float)):
-            scores.append(val)
-    if isinstance(security.get("score"), (int, float)):
+
+    if lighthouse.get("ok") is True:
+        for key in ("performance", "accessibility", "seo", "best_practices"):
+            val = lighthouse.get(key)
+            if isinstance(val, (int, float)):
+                scores.append(val)
+
+    if security.get("reachable") is True and isinstance(security.get("score"), (int, float)):
         scores.append(security["score"])
+
+    if accessibility_tr.get("score") is not None and isinstance(accessibility_tr.get("score"), (int, float)):
+        scores.append(accessibility_tr["score"])
+
     overall = round(sum(scores) / len(scores)) if scores else None
+
     return {
         "url": request.url,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "overall_score": overall,
         "lighthouse": lighthouse,
         "security": security,
+        "accessibility_tr": accessibility_tr,
     }
 
 @app.post("/audit/security")
