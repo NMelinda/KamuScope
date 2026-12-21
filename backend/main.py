@@ -1,7 +1,8 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from crawler.domain_mapper import discover
 from crawler.auditor import run_lighthouse, audit_security, audit_accessibility_tr
+from crawler.url_guard import UnsafeURLError, validate_public_url
 from pydantic import BaseModel
 from datetime import datetime, timezone
 
@@ -29,13 +30,21 @@ class ScanRequest(BaseModel):
 class AuditRequest(BaseModel):
     url: str
 
+
+def _checked_url(url: str) -> str:
+    """İç ağ / ayrılmış adresleri reddeder (SSRF koruması)."""
+    try:
+        return validate_public_url(url)
+    except UnsafeURLError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
 @app.get("/")
 def health_check():
     return {"status": "ok", "project": "KamuScope", "message": "KamuScope API çalışıyor."}
 
 @app.post("/scan/discover")
 def scan_discover(request: ScanRequest):
-    tree = discover(request.root_url)
+    tree = discover(_checked_url(request.root_url))
     return {
         "institution": request.institution_name,
         "root_url": request.root_url,
@@ -44,14 +53,12 @@ def scan_discover(request: ScanRequest):
         "hierarchy": tree
     }
 
-# backend/main.py — /audit endpoint güncelleme (yalnızca bu fonksiyonu değiştir)
-from crawler.auditor import run_lighthouse, audit_security, audit_accessibility_tr
-
 @app.post("/audit")
 def audit_full(request: AuditRequest):
-    lighthouse = run_lighthouse(request.url)
-    security = audit_security(request.url)
-    accessibility_tr = audit_accessibility_tr(request.url)
+    url = _checked_url(request.url)
+    lighthouse = run_lighthouse(url)
+    security = audit_security(url)
+    accessibility_tr = audit_accessibility_tr(url)
 
     scores = []
 
@@ -70,7 +77,7 @@ def audit_full(request: AuditRequest):
     overall = round(sum(scores) / len(scores)) if scores else None
 
     return {
-        "url": request.url,
+        "url": url,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "overall_score": overall,
         "lighthouse": lighthouse,
@@ -80,4 +87,4 @@ def audit_full(request: AuditRequest):
 
 @app.post("/audit/security")
 def audit_security_only(request: AuditRequest):
-    return audit_security(request.url)
+    return audit_security(_checked_url(request.url))

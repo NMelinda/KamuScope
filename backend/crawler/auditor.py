@@ -5,6 +5,8 @@ import ssl
 import socket
 from urllib.parse import urlparse
 import httpx
+
+from crawler.url_guard import safe_client
 # ─── Lighthouse denetim başlığı + açıklama çevirileri ────────────────
 AUDIT_TRANSLATIONS = {
     # ── Performans metrikleri ──
@@ -900,7 +902,7 @@ def audit_security(url: str) -> dict:
     }
 
     try:
-        with httpx.Client(follow_redirects=True, timeout=15, verify=False) as client:
+        with safe_client(follow_redirects=True, timeout=15, verify=False) as client:
             resp = client.get(url)
 
         report["reachable"] = True
@@ -1052,7 +1054,7 @@ def audit_accessibility_tr(url: str) -> dict:
     }
 
     try:
-        with httpx.Client(follow_redirects=True, timeout=20, verify=False) as client:
+        with safe_client(follow_redirects=True, timeout=20, verify=False) as client:
             resp = client.get(url)
         soup = BeautifulSoup(resp.text, "lxml")
         body_text = resp.text.lower()

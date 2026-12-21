@@ -8,6 +8,8 @@ from urllib.parse import urljoin, urlparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from crawler.url_guard import is_same_or_subdomain, safe_client
+
 
 def normalize_root(url: str) -> str:
     netloc = urlparse(url).netloc.lower()
@@ -31,7 +33,7 @@ def discover_from_crt(root_domain: str, timeout: int = 25, retries: int = 3) -> 
                             name = name.strip().lower()
                             if name.startswith("*."):
                                 name = name[2:]
-                            if name.endswith(root_domain) and " " not in name:
+                            if is_same_or_subdomain(name, root_domain) and " " not in name:
                                 subs.add(name)
                     break
                 elif resp.status_code == 429:
@@ -57,7 +59,7 @@ def discover_from_hackertarget(root_domain: str, timeout: int = 20, retries: int
                 if resp.status_code == 200 and "," in resp.text:
                     for line in resp.text.splitlines():
                         host = line.split(",")[0].strip().lower()
-                        if host.endswith(root_domain) and " " not in host:
+                        if is_same_or_subdomain(host, root_domain) and " " not in host:
                             subs.add(host)
                     break
                 elif resp.status_code == 429:
@@ -87,7 +89,7 @@ def discover_from_otx(root_domain: str, timeout: int = 20) -> set:
                 data = resp.json()
                 for record in data.get("passive_dns", []):
                     hostname = record.get("hostname", "").strip().lower()
-                    if hostname.endswith(root_domain) and " " not in hostname:
+                    if is_same_or_subdomain(hostname, root_domain) and " " not in hostname:
                         subs.add(hostname)
     except Exception as e:
         print(f"[OTX HATA] {e}")
@@ -115,7 +117,7 @@ def discover_from_wayback(root_domain: str, timeout: int = 25) -> set:
                     if row and row[0] != "original":
                         parsed = urlparse(row[0])
                         host = parsed.netloc.lower().split(":")[0]
-                        if host.endswith(root_domain) and " " not in host:
+                        if is_same_or_subdomain(host, root_domain) and " " not in host:
                             subs.add(host)
     except Exception as e:
         print(f"[Wayback HATA] {e}")
@@ -141,7 +143,7 @@ def discover_from_rapiddns(root_domain: str, timeout: int = 20) -> set:
                 soup = BeautifulSoup(resp.text, "lxml")
                 for td in soup.find_all("td"):
                     text = td.get_text(strip=True).lower()
-                    if text.endswith(root_domain) and "." in text and " " not in text:
+                    if is_same_or_subdomain(text, root_domain) and "." in text and " " not in text:
                         subs.add(text)
     except Exception as e:
         print(f"[RapidDNS HATA] {e}")
@@ -188,7 +190,7 @@ def discover(root_url: str, max_pages: int = 40, timeout: int = 12) -> dict:
     found = defaultdict(set)
     headers = {"User-Agent": "KamuScope/0.2 (+kamu-denetim-botu)"}
 
-    with httpx.Client(follow_redirects=True, timeout=timeout, headers=headers) as client:
+    with safe_client(follow_redirects=True, timeout=timeout, headers=headers) as client:
         while queue and len(visited) < max_pages:
             current = queue.pop(0)
             if current in visited:
@@ -202,7 +204,7 @@ def discover(root_url: str, max_pages: int = 40, timeout: int = 12) -> dict:
                 continue
             parsed = urlparse(str(resp.url))
             host = parsed.netloc.lower()
-            if not host.endswith(root_domain):
+            if not is_same_or_subdomain(host, root_domain):
                 continue
             path = parsed.path or "/"
             found[host].add(path)
@@ -210,7 +212,7 @@ def discover(root_url: str, max_pages: int = 40, timeout: int = 12) -> dict:
             for a in soup.find_all("a", href=True):
                 link = urljoin(str(resp.url), a["href"])
                 link_host = urlparse(link).netloc.lower()
-                if link_host.endswith(root_domain) and link not in visited:
+                if is_same_or_subdomain(link_host, root_domain) and link not in visited:
                     if any(link.lower().endswith(ext) for ext in
                            (".pdf", ".jpg", ".png", ".zip", ".docx", ".xlsx")):
                         continue

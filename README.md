@@ -49,6 +49,19 @@ npm run dev                      # http://localhost:5173
 
 API dokümantasyonu: `http://localhost:8000/docs`
 
+Testler:
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+## Güvenlik
+
+- **SSRF koruması** (`crawler/url_guard.py`): Tüm endpoint'ler gelen URL'yi doğrular. Yalnızca http/https kabul edilir; localhost, özel ağlar (10.x, 172.16–31.x, 192.168.x), bulut metadata adresi (169.254.169.254) ve diğer ayrılmış adresler `400` hatasıyla reddedilir. Tarama sırasındaki her yönlendirme de aynı kontrolden geçer.
+- **Doğru alan adı eşleştirme:** Bir host'un kuruma ait sayılması için kök alan adının kendisi ya da gerçek bir alt alan adı olması gerekir (`ornekbbmb.gov.tr`, `bbmb.gov.tr` kapsamına girmez).
+
 ## Teknolojiler
 
 Python · FastAPI · httpx · BeautifulSoup · ThreadPoolExecutor · React 19 · React Router · Vite · Tailwind CSS · Lighthouse
@@ -56,8 +69,7 @@ Python · FastAPI · httpx · BeautifulSoup · ThreadPoolExecutor · React 19 ·
 ## Bilinen sınırlamalar ve yol haritası
 
 - Denetimler eşzamanlı (senkron) çalışır; büyük kurumlarda tarama süresi uzar. Arka plan iş kuyruğu (ör. Celery/RQ) eklenebilir.
-- `/audit` herhangi bir URL kabul eder; sunucuya açılırsa iç ağ adreslerine istek atılmasını (SSRF) engelleyen bir alan adı izin listesi eklenmeli.
-- Alan adı eşleşmesi `endswith` ile yapılır; `ornekbbmb.gov.tr` gibi benzer adlar da eşleşebilir. `host == root or host.endswith("." + root)` kontrolüne geçilmeli.
+- SSRF koruması alan adını istekten önce çözümler; DNS rebinding gibi ileri saldırılara karşı tam koruma için ağ düzeyinde çıkış (egress) kuralları da eklenmeli. Lighthouse'un kendi tarayıcısı yönlendirmeleri ayrıca denetlemez.
 - API adresi frontend'de sabit (`localhost:8000`); ortam değişkenine (`VITE_API_URL`) taşınmalı.
 - Sonuçlar veritabanında saklanmıyor; tarama geçmişi ve kurum karşılaştırması için kalıcı depolama eklenebilir.
 
