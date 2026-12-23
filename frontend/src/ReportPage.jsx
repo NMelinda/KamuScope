@@ -400,6 +400,32 @@ function ActionTab({ lh, sec, trA }) {
   );
 }
 
+// ─── API isteği ─────────────────────────────────────────────────────
+async function postAudit(path, url, signal) {
+  let response;
+  try {
+    response = await fetch(`http://localhost:8000${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+      signal,
+    });
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+    throw new Error("Denetim sunucusundan yanıt alınamadı. Backend'in çalıştığından emin olup tekrar deneyin.", { cause: err });
+  }
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      typeof body?.detail === "string"
+        ? body.detail
+        : `Denetim tamamlanamadı (hata kodu: ${response.status}).`
+    );
+  }
+  return response.json();
+}
+
 // ─── ANA BİLEŞEN ────────────────────────────────────────────────────
 export default function ReportPage() {
   const { host } = useParams();
@@ -411,11 +437,14 @@ export default function ReportPage() {
   const [trA, setTrA]                 = useState(null);
   const [loading, setLoading]         = useState(true);
   const [overallScore, setOverallScore] = useState(null);
+  const [error, setError]             = useState(null);
+  const [attempt, setAttempt]         = useState(0);   // "Tekrar dene" ile artar
 
   useEffect(() => {
     if (!host) return;
     setLoading(true);
-    setLh(null); setSec(null); setTrA(null);
+    setError(null);
+    setLh(null); setSec(null); setTrA(null); setOverallScore(null);
 
     const cacheKey = `audit_v2_${host}`;   // ← v2 prefix: eski cache'i otomatik atlar
     const cached = sessionStorage.getItem(cacheKey);
@@ -423,6 +452,7 @@ export default function ReportPage() {
     if (cached) {
       try {
         const parsed = JSON.parse(cached);
+        if (!parsed.lh || !parsed.sec || !parsed.trA) throw new Error("Eksik önbellek");
         setLh(parsed.lh); setSec(parsed.sec); setTrA(parsed.trA);
         computeOverall(parsed.lh, parsed.sec, parsed.trA);
         setLoading(false);
@@ -433,20 +463,14 @@ export default function ReportPage() {
     // ─── DÜZELTİLDİ: POST + body { url } ────────────────────────────
     const url = host.startsWith("http") ? host : `https://${host}`;
 
-    Promise.all([
-      fetch("http://localhost:8000/audit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
-      }).then((r) => r.json()),
+    const controller = new AbortController();
 
-      fetch("http://localhost:8000/audit/security", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
-      }).then((r) => r.json()),
+    Promise.all([
+      postAudit("/audit", url, controller.signal),
+      postAudit("/audit/security", url, controller.signal),
     ])
       .then(([auditData, secData]) => {
+        if (controller.signal.aborted) return;
         const lighthouseData = auditData.lighthouse;
         const trData         = auditData.accessibility_tr;
         setLh(lighthouseData);
@@ -455,9 +479,18 @@ export default function ReportPage() {
         computeOverall(lighthouseData, secData, trData);
         sessionStorage.setItem(cacheKey, JSON.stringify({ lh: lighthouseData, sec: secData, trA: trData }));
       })
-      .catch((err) => console.error("Denetim hatası:", err))
-      .finally(() => setLoading(false));
-  }, [host]);
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        console.error("Denetim hatası:", err);
+        setError(err.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    // Sayfadan çıkılırsa veya yeniden denenirse eski isteğin sonucu yok sayılır
+    return () => controller.abort();
+  }, [host, attempt]);
 
   function computeOverall(lhData, secData, trData) {
     const scores = [];
@@ -492,6 +525,34 @@ export default function ReportPage() {
             {["Lighthouse analizi", "Güvenlik başlıkları", "TR Standartları"].map((s) => (
               <div key={s} className="h-8 bg-gray-800 rounded-lg animate-pulse" />
             ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gray-950 text-gray-100 flex items-center justify-center px-4">
+        <div role="alert" className="w-full max-w-md rounded-xl border border-red-800 bg-red-950/30 p-6 space-y-4">
+          <div>
+            <h1 className="text-lg font-semibold text-white">Denetim tamamlanamadı</h1>
+            <p className="text-sm text-gray-400 break-all">{host}</p>
+          </div>
+          <p className="text-sm text-gray-200 break-words">{error}</p>
+          <div className="flex flex-wrap gap-3">
+            <button
+              onClick={() => setAttempt((n) => n + 1)}
+              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition-colors"
+            >
+              Tekrar dene
+            </button>
+            <button
+              onClick={() => navigate(-1)}
+              className="px-4 py-2 rounded-lg border border-gray-700 hover:border-gray-500 text-gray-200 text-sm font-medium transition-colors"
+            >
+              Geri dön
+            </button>
           </div>
         </div>
       </div>
