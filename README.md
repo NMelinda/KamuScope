@@ -2,7 +2,7 @@
 
 Kamu kurumlarının dijital varlıklarını tek bir kök alan adından yola çıkarak keşfeden ve her siteyi **performans, erişilebilirlik, güvenlik ve KVKK uyumu** açısından denetleyen web platformu.
 
-Büyükçekmece Belediyesi stajı sırasında geliştirildi (Haziran–Temmuz 2026).
+KamuScope, herhangi bir kamu kurumunda kullanılabilecek bağımsız bir denetim platformu olarak tasarlandı. İlk sürümü Büyükçekmece Belediyesi stajım sırasında geliştirildi (Haziran–Temmuz 2026). Belediyenin resmî ürünü değildir.
 
 ## Ne yapar?
 
