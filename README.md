@@ -31,7 +31,7 @@ frontend (React 19 + Vite + Tailwind)  ──HTTP──>  backend (FastAPI)
 
 ## Kurulum
 
-Gereksinimler: Python 3.11+, Node.js 20+, Google Chrome ve Lighthouse CLI (`npm install -g lighthouse`).
+Gereksinimler: Python 3.11.5+, Node.js 20.19+ (veya 22.12+), Google Chrome ve Lighthouse CLI (`npm install -g lighthouse`).
 
 ```bash
 # Backend
